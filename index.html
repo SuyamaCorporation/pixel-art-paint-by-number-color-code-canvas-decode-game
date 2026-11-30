@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ピクセルアート ナンバーペイント ゲーム</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #1a1a2e; color: #e2e8f0; }
+  .cell {
+    width: 100%; aspect-ratio: 1;
+    border: 1px solid #334155;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.55rem; font-weight: bold; cursor: pointer;
+    transition: transform 0.1s;
+    user-select: none;
+  }
+  .cell:hover { transform: scale(1.05); z-index: 10; }
+  .cell.painted { border-color: rgba(255,255,255,0.1); }
+  .palette-btn {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 3px solid transparent; cursor: pointer; transition: border-color 0.15s;
+  }
+  .palette-btn.selected { border-color: white; }
+  #grid { display: grid; grid-template-columns: repeat(20, 1fr); gap: 1px; }
+</style>
+</head>
+<body class="min-h-screen">
+<div class="max-w-5xl mx-auto p-3 flex flex-col gap-3">
+  <div class="flex items-center justify-between flex-wrap gap-2">
+    <h1 class="text-yellow-300 font-bold text-lg">ピクセルアート ナンバーペイント</h1>
+    <div class="flex gap-2 items-center">
+      <span class="text-gray-400 text-sm">パターン:</span>
+      <select id="patternSel" class="bg-gray-800 text-white rounded px-2 py-1 text-sm border border-gray-600"
+        aria-label="パターン選択">
+        <option value="0">ハート</option>
+        <option value="1">星</option>
+        <option value="2">スマイル</option>
+        <option value="3">家</option>
+      </select>
+      <button id="resetBtn" class="px-3 py-1 bg-red-800 hover:bg-red-700 rounded text-white text-xs transition"
+        aria-label="リセット">リセット</button>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="flex items-center gap-3">
+    <span class="text-sm text-gray-400">進捗:</span>
+    <div class="flex-1 bg-gray-800 rounded-full h-3">
+      <div id="progressBar" class="h-3 rounded-full bg-yellow-400 transition-all" style="width:0%"></div>
+    </div>
+    <span id="progressText" class="text-sm text-yellow-300 w-16 text-right">0 / 400</span>
+  </div>
+
+  <!-- Palette -->
+  <div class="bg-gray-900 rounded-xl p-3 flex flex-wrap gap-3 items-center justify-center">
+    <span class="text-gray-400 text-sm">カラーパレット:</span>
+    <div id="palette" class="flex gap-2 flex-wrap justify-center" role="group" aria-label="カラーパレット"></div>
+  </div>
+
+  <!-- Grid -->
+  <div id="grid" class="bg-gray-900 rounded-xl p-2" role="grid" aria-label="ペイントグリッド"></div>
+
+  <!-- Complete modal -->
+  <div id="completeModal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
+    <div class="bg-gray-800 rounded-2xl p-8 text-center shadow-2xl max-w-sm mx-4">
+      <div class="text-5xl mb-4">🎉</div>
+      <h2 class="text-2xl font-bold text-yellow-300 mb-2">完成！</h2>
+      <p class="text-gray-300 mb-4">素晴らしいアート作品が完成しました！</p>
+      <button id="nextBtn" class="px-6 py-2 bg-yellow-500 hover:bg-yellow-400 text-black rounded-lg font-bold transition">
+        次のパターン
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+const GRID = 20;
+const PALETTES = [
+  ['#111111','#e63946','#f4a261','#ffffff','#2a9d8f','#264653','#e9c46a'],
+  ['#111111','#f4d03f','#e74c3c','#2ecc71','#3498db','#9b59b6','#ffffff'],
+  ['#111111','#ffd166','#ef476f','#06d6a0','#118ab2','#073b4c','#ffffff'],
+  ['#111111','#ff6b6b','#feca57','#48dbfb','#ff9ff3','#54a0ff','#ffffff'],
+];
+
+// Patterns: 0=empty, 1-7=color index
+const PATTERNS = [
+  // Heart 20x20
+  (()=>{
+    const p = Array(GRID).fill(null).map(()=>Array(GRID).fill(0));
+    const heart = [
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+      [0,0,0,1,1,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0],
+      [0,0,1,1,1,1,0,0,1,1,1,1,0,0,0,0,0,0,0,0],
+      [0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0],
+      [0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0],
+      [0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0],
+      [0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0],
+      [0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0],
+      [0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],
+      [0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0],
+      [0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0],
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+      // Add background color
+      ...Array(8).fill(Array(GRID).fill(5))
+    ];
+    for(let r=0;r<GRID;r++) for(let c=0;c<GRID;c++) {
+      if(r<heart.length) p[r][c]=heart[r][c];
+      else p[r][c]=5;
+    }
+    // Center the heart
+    const result = Array(GRID).fill(null).map(()=>Array(GRID).fill(5));
+    const offsetR=4, offsetC=3;
+    for(let r=0;r<12;r++) for(let c=0;c<13;c++) {
+      if(r+offsetR<GRID && c+offsetC<GRID) result[r+offsetR][c+offsetC]=heart[r][c]||5;
+    }
+    return result;
+  })(),
+  // Star 20x20
+  (()=>{
+    const r = Array(GRID).fill(null).map(()=>Array(GRID).fill(5));
+    const star = [
+      [0,0,0,0,0,0,0,0,0,2,2,0,0,0,0,0,0,0,0,0],
+      [0,0,0,0,0,0,0,0,2,2,2,2,0,0,0,0,0,0,0,0],
+      [2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
+      [0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,0,0,0,0],
+      [0,0,0,0,0,0,2,2,2,2,2,2,2,0,0,0,0,0,0,0],
+      [0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,0,0,0,0,0],
+      [0,0,2,2,2,0,0,2,2,2,2,2,0,0,2,2,2,0,0,0],
+      [0,2,2,0,0,0,0,0,2,2,2,0,0,0,0,0,2,2,0,0],
+      [2,2,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,2,2,0],
+    ];
+    for(let row=0;row<star.length;row++) for(let col=0;col<GRID;col++) {
+      r[row+6][col]=star[row][col]||5;
+    }
+    return r;
+  })(),
+  // Smile 20x20
+  (()=>{
+    const g = Array(GRID).fill(null).map(()=>Array(GRID).fill(5));
+    const face=[
+      [0,0,0,3,3,3,3,3,3,3,3,3,3,3,0,0,0,0,0,0],
+      [0,0,3,3,3,3,3,3,3,3,3,3,3,3,3,0,0,0,0,0],
+      [0,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,0,0,0,0],
+      [0,3,3,0,0,3,3,3,3,3,3,3,3,0,0,3,0,0,0,0],
+      [0,3,3,0,0,3,3,3,3,3,3,3,3,0,0,3,0,0,0,0],
+      [0,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,0,0,0,0],
+      [0,3,0,3,3,3,3,3,3,3,3,3,3,3,0,3,0,0,0,0],
+      [0,3,0,0,3,3,3,3,3,3,3,3,3,0,0,3,0,0,0,0],
+      [0,3,3,0,0,0,3,3,3,3,3,0,0,0,3,3,0,0,0,0],
+      [0,0,3,3,3,3,3,3,3,3,3,3,3,3,3,0,0,0,0,0],
+      [0,0,0,3,3,3,3,3,3,3,3,3,3,3,0,0,0,0,0,0],
+    ];
+    const or=4,oc=2;
+    for(let r=0;r<face.length;r++) for(let c=0;c<16;c++) {
+      if(r+or<GRID&&c+oc<GRID) g[r+or][c+oc]=face[r][c]||5;
+    }
+    return g;
+  })(),
+  // House
+  (()=>{
+    const g=Array(GRID).fill(null).map(()=>Array(GRID).fill(5));
+    const h=[
+      [0,0,0,0,0,0,0,4,4,0,0,0,0,0,0,0,0,0,0,0],
+      [0,0,0,0,0,0,4,4,4,4,0,0,0,0,0,0,0,0,0,0],
+      [0,0,0,0,0,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0],
+      [0,0,0,0,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0,0],
+      [0,0,0,4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0],
+      [0,0,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0],
+      [0,0,6,6,6,6,6,6,6,6,6,6,6,6,0,0,0,0,0,0],
+      [0,0,6,6,6,6,6,0,0,6,6,6,6,6,0,0,0,0,0,0],
+      [0,0,6,6,6,6,6,0,0,6,6,6,6,6,0,0,0,0,0,0],
+      [0,0,6,6,0,0,6,6,6,6,6,0,0,6,0,0,0,0,0,0],
+      [0,0,6,6,0,0,6,6,6,6,6,0,0,6,0,0,0,0,0,0],
+      [0,0,6,6,6,6,6,6,6,6,6,6,6,6,0,0,0,0,0,0],
+    ];
+    const or=3,oc=3;
+    for(let r=0;r<h.length;r++) for(let c=0;c<14;c++){
+      if(r+or<GRID&&c+oc<GRID) g[r+or][c+oc]=h[r][c]||5;
+    }
+    return g;
+  })(),
+];
+
+let currentPattern = 0;
+let palette = PALETTES[currentPattern];
+let pattern = PATTERNS[currentPattern];
+let painted = Array(GRID).fill(null).map(()=>Array(GRID).fill(false));
+let selectedColor = 1;
+
+const gridEl = document.getElementById('grid');
+const paletteEl = document.getElementById('palette');
+
+function colorName(i) {
+  const names=['','赤','橙','黄','緑','青','紫','白'];
+  return names[i]||i;
+}
+
+function buildPalette() {
+  paletteEl.innerHTML = '';
+  palette = PALETTES[currentPattern];
+  // Find unique colors in pattern (skip 0=bg)
+  const usedColors = new Set();
+  for(let r=0;r<GRID;r++) for(let c=0;c<GRID;c++) {
+    const v=PATTERNS[currentPattern][r][c];
+    if(v>0) usedColors.add(v);
+  }
+  usedColors.forEach(ci => {
+    const btn = document.createElement('button');
+    btn.className = 'palette-btn' + (ci===selectedColor?' selected':'');
+    btn.style.background = palette[ci];
+    btn.title = `色 ${ci}`;
+    btn.setAttribute('aria-label', `色${ci}を選択`);
+    btn.setAttribute('aria-pressed', ci===selectedColor?'true':'false');
+    btn.addEventListener('click', () => {
+      selectedColor = ci;
+      buildPalette();
+    });
+    // Label
+    const wrap = document.createElement('div');
+    wrap.className = 'flex flex-col items-center gap-0.5';
+    const lbl = document.createElement('span');
+    lbl.className = 'text-xs text-gray-400';
+    lbl.textContent = ci;
+    wrap.appendChild(btn);
+    wrap.appendChild(lbl);
+    paletteEl.appendChild(wrap);
+  });
+}
+
+function buildGrid() {
+  gridEl.innerHTML = '';
+  pattern = PATTERNS[currentPattern];
+  palette = PALETTES[currentPattern];
+  for(let r=0;r<GRID;r++) for(let c=0;c<GRID;c++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.setAttribute('role','gridcell');
+    cell.setAttribute('aria-label',`行${r+1}列${c+1}`);
+    cell.setAttribute('tabindex','0');
+    cell.dataset.r = r;
+    cell.dataset.c = c;
+    updateCell(cell, r, c);
+    cell.addEventListener('click', () => paint(r, c));
+    cell.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' ') { e.preventDefault(); paint(r,c); }});
+    gridEl.appendChild(cell);
+  }
+  updateProgress();
+}
+
+function getCellEl(r,c) {
+  return gridEl.children[r*GRID+c];
+}
+
+function updateCell(cell, r, c) {
+  if(!cell) return;
+  const v = pattern[r][c];
+  if(v===0) {
+    cell.style.background='#111';
+    cell.textContent='';
+    cell.className='cell painted';
+    painted[r][c]=true;
+    return;
+  }
+  if(painted[r][c]) {
+    cell.style.background=palette[v];
+    cell.textContent='';
+    cell.className='cell painted';
+  } else {
+    cell.style.background='#1e293b';
+    cell.style.color='#94a3b8';
+    cell.textContent=v;
+    cell.className='cell';
+  }
+}
+
+function paint(r, c) {
+  const v = pattern[r][c];
+  if(v===0){return;}
+  if(v!==selectedColor){
+    // Flash wrong
+    const el=getCellEl(r,c);
+    el.style.background='#ff4444';
+    setTimeout(()=>updateCell(el,r,c),200);
+    return;
+  }
+  if(painted[r][c]) return;
+  painted[r][c]=true;
+  updateCell(getCellEl(r,c),r,c);
+  updateProgress();
+  checkComplete();
+}
+
+let isDragging=false;
+gridEl.addEventListener('mousedown',()=>isDragging=true);
+gridEl.addEventListener('mouseup',()=>isDragging=false);
+gridEl.addEventListener('mouseover',e=>{
+  if(!isDragging)return;
+  const cell=e.target.closest('.cell');
+  if(cell) paint(+cell.dataset.r, +cell.dataset.c);
+});
+
+function countTotal() {
+  let t=0;
+  for(let r=0;r<GRID;r++) for(let c=0;c<GRID;c++) if(pattern[r][c]!==0) t++;
+  return t;
+}
+function countPainted() {
+  let p=0;
+  for(let r=0;r<GRID;r++) for(let c=0;c<GRID;c++) if(painted[r][c]&&pattern[r][c]!==0) p++;
+  return p;
+}
+
+function updateProgress() {
+  const total=countTotal(), done=countPainted();
+  const pct=total>0?Math.round(done/total*100):0;
+  document.getElementById('progressBar').style.width=pct+'%';
+  document.getElementById('progressText').textContent=`${done} / ${total}`;
+}
+
+function checkComplete() {
+  if(countPainted()>=countTotal()) {
+    setTimeout(()=>document.getElementById('completeModal').classList.remove('hidden'),300);
+    saveProgress();
+  }
+}
+
+function saveProgress() {
+  localStorage.setItem('paintyProgress_'+currentPattern, JSON.stringify(painted));
+}
+function loadProgress() {
+  const saved=localStorage.getItem('paintyProgress_'+currentPattern);
+  if(saved) {
+    try { painted=JSON.parse(saved); } catch(e){ resetPainted(); }
+  } else resetPainted();
+}
+function resetPainted() {
+  painted=Array(GRID).fill(null).map(()=>Array(GRID).fill(false));
+}
+
+function init() {
+  pattern=PATTERNS[currentPattern];
+  loadProgress();
+  buildPalette();
+  buildGrid();
+}
+
+document.getElementById('patternSel').addEventListener('change',e=>{
+  currentPattern=+e.target.value;
+  selectedColor=1;
+  document.getElementById('completeModal').classList.add('hidden');
+  init();
+});
+
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  resetPainted();
+  localStorage.removeItem('paintyProgress_'+currentPattern);
+  document.getElementById('completeModal').classList.add('hidden');
+  buildPalette();
+  buildGrid();
+});
+
+document.getElementById('nextBtn').addEventListener('click',()=>{
+  currentPattern=(currentPattern+1)%PATTERNS.length;
+  document.getElementById('patternSel').value=currentPattern;
+  selectedColor=1;
+  document.getElementById('completeModal').classList.add('hidden');
+  init();
+});
+
+init();
+</script>
+</body>
+</html>
